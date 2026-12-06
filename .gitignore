@@ -1,0 +1,9 @@
+.local/
+*.fdb
+*.FDB
+.env
+.env.*
+.vercel/
+dist/
+__pycache__/
+node_modules/
