@@ -261,7 +261,9 @@ app.use((error, req, res, next) => {
   res.status(500).send('Não foi possível carregar o painel.');
 });
 if (require.main === module) app.listen(Number(process.env.PORT || 3000), process.env.LISTEN_HOST || '127.0.0.1');
-module.exports = { app, pool };
+module.exports = app;
+module.exports.app = app;
+module.exports.pool = pool;
 
 
 
