@@ -110,21 +110,24 @@ def choose_origin(config, name, identity):
         cursor.execute(ORIGINS + """ LEFT JOIN origem_firebird f ON f.origem_id=r.id
             WHERE f.origem_id IS NULL AND r.codigo='netuno' ORDER BY e.codigo""")
         available = cursor.fetchall()
-        matches = [row for row in available if normalize(name) in (normalize(row[1]), normalize(row[2]))]
-        if len(matches) == 1:
-            destination = matches[0]
-        else:
-            code = input("Digite o código exibido em Lojas e metas para esta unidade: ").strip().lower()
-            destination = next((row for row in available if row[1] == code), None)
-        if destination is None:
-            raise InstallError("Nenhuma origem Netuno disponível para esse código. Cadastre a loja em Lojas e metas ou confira o vínculo existente.")
-        origin_id, code, label, origin = destination
-        print(f"Confirme a loja da nuvem: {label} ({code} / {origin}).")
-        if input("Digite o código da loja para confirmar: ").strip().lower() != code:
-            raise InstallError("Vínculo cancelado.")
+
+    matches = [row for row in available if normalize(name) in (normalize(row[1]), normalize(row[2]))]
+    if len(matches) == 1:
+        destination = matches[0]
+    else:
+        code = input("Digite o código exibido em Lojas e metas para esta unidade: ").strip().lower()
+        destination = next((row for row in available if row[1] == code), None)
+    if destination is None:
+        raise InstallError("Nenhuma origem Netuno disponível para esse código. Cadastre a loja em Lojas e metas ou confira o vínculo existente.")
+    origin_id, code, label, origin = destination
+    print(f"Confirme a loja da nuvem: {label} ({code} / {origin}).")
+    if input("Digite o código da loja para confirmar: ").strip().lower() != code:
+        raise InstallError("Vínculo cancelado.")
+
+    with closing(open_cloud(config)) as cloud, closing(cloud.cursor()) as cursor:
         cursor.execute("INSERT INTO origem_firebird (origem_id, identidade) VALUES (%s,%s)", (origin_id, identity))
         cloud.commit()
-        return code, origin
+    return code, origin
 
 
 def validate_binding(config, identity):
