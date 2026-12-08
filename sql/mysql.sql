@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS operador (
     tipo CHAR(1) NOT NULL,
     consta_na_origem BOOLEAN NOT NULL DEFAULT TRUE,
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
+    participa_meta BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (origem_id, numero),
     FOREIGN KEY (origem_id) REFERENCES origem(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -78,6 +79,6 @@ FROM item_venda v
 JOIN origem r ON r.id = v.origem_id
 JOIN operador o ON o.origem_id = v.origem_id AND o.numero = v.garcom
 WHERE v.status_conta = 2 AND v.status_item = 2 AND v.operacao IN ('IN', 'CA')
-  AND o.tipo = 'L' AND o.ativo = TRUE AND o.consta_na_origem = TRUE
+  AND o.tipo IN ('L', 'C') AND o.ativo = TRUE AND o.consta_na_origem = TRUE
 GROUP BY r.estabelecimento_id, v.origem_id, v.garcom, v.data_movimento;
 

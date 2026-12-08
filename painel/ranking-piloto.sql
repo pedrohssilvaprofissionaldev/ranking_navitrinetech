@@ -21,7 +21,7 @@ WITH vendas AS (
     JOIN operador o ON o.origem_id = r.id
     LEFT JOIN vendas v ON v.origem_id = o.origem_id AND v.operador_numero = o.numero
     LEFT JOIN metas m ON m.origem_id = o.origem_id AND m.operador_numero = o.numero
-    WHERE e.codigo = @unidade AND o.tipo = 'L' AND o.ativo = TRUE AND o.consta_na_origem = TRUE
+    WHERE e.codigo = @unidade AND o.tipo IN ('L', 'C') AND o.ativo = TRUE AND o.consta_na_origem = TRUE
 )
 SELECT DENSE_RANK() OVER (ORDER BY percentual DESC, vendido DESC) AS posicao,
        origem_id, numero, nome, vendido, meta, percentual

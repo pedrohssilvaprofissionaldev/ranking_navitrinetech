@@ -12,7 +12,7 @@ A cópia analisada contém 159 tabelas de usuário. O Firebird é da família 2.
 | Item e garçom responsável | TBDETCONTA.NUM_CONTROLE, SEQUENCIAL, GARCON |
 | Valor e ajustes | TBDETCONTA.OPERACAO, NQUANT, NPRECO, DESC_ITEM, CANCELA e TBCABCONTA.DESCONTO |
 
-Foram encontrados 17 cadastros do tipo L. O agente sincroniza esses cadastros e mantém a ativação local como ajuste do gestor. Quem sair do tipo L fica fora do ranking atual após o próximo ciclo. A extração transmite somente os campos listados nas consultas SQL.
+Foram encontrados 17 cadastros do tipo L no piloto. O agente sincroniza operadores dos tipos L e C e preserva a ativação e a participação nas metas configuradas no painel. Operadores que deixam de pertencer aos dois tipos saem do ranking atual após o próximo ciclo.
 
 A consulta piloto considera contas e itens com status 2 e operações IN e CA, usa quantidade × preço assinados e subtrai os registros CA. Seus valores são pré-descontos. A semântica de CANCELA, descontos, transferências e eventuais estornos fora dessas linhas precisa ser conciliada com o relatório oficial do caixa. A data usada é a do movimento da conta.
 
@@ -41,12 +41,12 @@ O agente usa srv719.hstgr.io como MYSQL_HOST para validar o certificado. As tabe
 2. Defina MYSQL_HOST, MYSQL_DATABASE, MYSQL_USER e MYSQL_PASSWORD no ambiente do painel. Defina também SESSION_SECRET com um valor aleatório de pelo menos 32 caracteres.
 3. Crie o primeiro administrador com node criar-admin.cjs email@exemplo.com. A senha é lida pelo terminal sem eco.
 4. Execute npm start. A configuração local padrão escuta em 127.0.0.1:3000. Para produção, use HTTPS, NODE_ENV=production e configure TRUST_PROXY=1 quando houver um proxy reverso confiável diretamente à frente do Node. Sessões ficam em memória e são encerradas ao reiniciar o processo.
-5. Entre como administrador e use Usuários para cadastrar contas, conceder unidades, redefinir senhas e desativar o acesso. Usuários comuns só veem os estabelecimentos concedidos.
+5. Entre como Dono e use Usuários para escolher o perfil e vincular estabelecimentos. Dono gerencia todas as lojas, metas e contas. Gerente vê o ranking e edita as metas das lojas vinculadas. Normal vê o ranking das lojas vinculadas. O ranking abre em Diário e oferece também Semanal e Mensal.
 
 ## Publicação do painel na Vercel
 
 1. Importe o repositório GitHub no projeto da Vercel, escolha `painel` em Root Directory e use o preset Express.
-2. Execute `sql/acesso.sql` no MySQL de destino para criar também a tabela `sessao_painel` em bancos existentes. O usuário MySQL do painel precisa de acesso de leitura e gravação nessa tabela.
+2. Em bancos existentes, execute `sql/acesso.sql` para garantir a tabela `sessao_painel` e `sql/metas-e-permissoes.sql` para atualizar perfis, participantes e a visão de vendas. O usuário MySQL do painel precisa de acesso de leitura e gravação na tabela de sessões. Atualize o agente de cada loja para coletar operadores do tipo C.
 3. Em Settings → Environment Variables, cadastre `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` e `SESSION_SECRET` para Production. Use um segredo aleatório de pelo menos 32 caracteres. O MySQL precisa aceitar as conexões TLS originadas pela Vercel.
 4. Faça o deploy, teste o login e o ranking e adicione o domínio em Settings → Domains. Copie os registros solicitados pela Vercel para o provedor de DNS do domínio.
 
@@ -56,7 +56,9 @@ O agente Windows continua rodando na máquina que alcança o Firebird. Na Vercel
 
 Entre como administrador global e abra Lojas e metas. Cada loja cadastrada recebe uma origem netuno. O formulário exibe os códigos que devem ser usados em ESTABELECIMENTO e ORIGEM na instalação do agente.
 
-Selecione o mês, informe a meta mensal e marque os dias da semana em que a loja funciona. O painel divide o valor entre os operadores tipo L ativos e distribui a parcela de cada um pelo calendário selecionado. Os centavos restantes são distribuídos nas primeiras parcelas para que a soma feche no valor da loja. Ativar ou desativar um vendedor altera os próximos rateios. Para recalcular um mês já configurado, salve a meta novamente.
+O agente coleta operadores dos tipos L e C. Use Incluir na meta ou Retirar da meta para definir a participação de cada operador. Operadores recém-importados começam sem participação. Em bancos existentes, a migração mantém os operadores L ativos e presentes na origem inicialmente incluídos e preserva os rateios já gravados.
+
+Selecione o mês, informe a meta mensal e marque os dias da semana em que a loja funciona. O painel divide o valor entre os operadores ativos incluídos no rateio e distribui a parcela de cada um pelo calendário selecionado. Para recalcular um mês após alterar participantes, salve a meta novamente.
 
 ## Primeira carga e operação contínua do Levíssimo
 

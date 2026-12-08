@@ -298,6 +298,7 @@ footer { padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)); }
   padding-right: max(1rem, env(safe-area-inset-right, 0px));
 }
 input, select { max-width: 100%; }
+.seller-action form { display: flex; flex-wrap: wrap; gap: .5rem; }
 input[type="date"], input[type="month"] { min-width: 0; }
 .responsive-table [scope="row"] { white-space: normal; overflow-wrap: anywhere; }
 

@@ -44,7 +44,8 @@ function page(res, req, title, content) {
     (req.path === href ? ' aria-current="page"' : '') + '><span class="nav-icon" aria-hidden="true">' +
     symbol + '</span>' + label + '</a>';
   const nav = req.user ? '<nav aria-label="Menu principal">' + link('/', 'Ranking', '▥') +
-    (req.user.administrador ? link('/configuracao', 'Lojas e metas', '◎') + link('/usuarios', 'Usuários', '♙') : '') +
+    (req.user.administrador ? link('/configuracao', 'Lojas e metas', '◎') + link('/usuarios', 'Usuários', '♙') :
+      req.user.gerente ? link('/configuracao', 'Metas', '◎') : '') +
     '</nav><form class="logout" method="post" action="/sair">' + token(req) + '<button class="quiet">Sair da conta</button></form>' : '';
   const header = login ? '' : '<header class="topbar"><div class="topbar-inner">' +
     '<a href="/" class="brand"><span class="brand-icon" aria-hidden="true"><img src="' + logo +
@@ -64,7 +65,7 @@ app.use(async (req, res, next) => {
   if (req.method === 'POST' && req.body?.csrf !== req.session.csrf) return res.sendStatus(403);
   if (req.session.userId) {
     const [[user]] = await pool.execute(
-      'SELECT id, administrador FROM usuario_painel WHERE id = ? AND ativo = TRUE', [req.session.userId]);
+      'SELECT id, administrador, gerente FROM usuario_painel WHERE id = ? AND ativo = TRUE', [req.session.userId]);
     req.user = user;
   }
   if (!req.user && req.path !== '/entrar') return res.redirect('/entrar');
@@ -147,7 +148,7 @@ app.get('/', async (req, res) => {
   if (!access.length) return page(res, req, 'Ranking', '<h1>Ranking</h1>' + message('Nenhum estabelecimento foi atribuído à sua conta.'));
   const unit = req.query.unidade ? access.find(u => String(u.id) === req.query.unidade) : access[0];
   if (!unit) return res.sendStatus(403);
-  const period = ['dia', 'semana', 'mes'].includes(req.query.periodo) ? req.query.periodo : 'mes';
+  const period = ['dia', 'semana', 'mes'].includes(req.query.periodo) ? req.query.periodo : 'dia';
   const [selected, start, end] = dateRange(req.query.data, period);
   const [rows] = await pool.execute(rankingSql, [start, end, start, end, unit.id]);
 
@@ -191,9 +192,12 @@ app.get('/', async (req, res) => {
 });
 
 app.use('/usuarios', (req, res, next) => req.user.administrador ? next() : res.sendStatus(403));
+const roles = { dono: 'Dono', gerente: 'Gerente', normal: 'Normal' };
+const roleField = role => '<label>Perfil<select name="perfil">' + Object.entries(roles).map(([value, label]) =>
+  '<option value="' + value + '"' + (role === value ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>';
 app.get('/usuarios', async (req, res) => {
   const access = await units(req.user);
-  const [users] = await pool.query('SELECT id, email, ativo FROM usuario_painel WHERE administrador=FALSE ORDER BY email');
+  const [users] = await pool.execute('SELECT id, email, ativo, administrador, gerente FROM usuario_painel WHERE id<>? ORDER BY email', [req.user.id]);
   const [grants] = await pool.query('SELECT usuario_id, estabelecimento_id FROM usuario_estabelecimento');
   const checkboxes = ids => '<fieldset><legend>Estabelecimentos</legend>' + access.map(u =>
     '<label class="check"><input type="checkbox" name="unidades" value="' + u.id + '"' +
@@ -201,7 +205,8 @@ app.get('/usuarios', async (req, res) => {
   const forms = users.map(user => '<details class="account-card" data-user-card><summary><span class="account-email">' +
     escape(user.email) + '</span><span class="account-state ' + (user.ativo ? 'is-active">Ativo' : '">Inativo') +
     '</span></summary><form method="post" action="/usuarios/' + user.id + '">' +
-    token(req) + checkboxes(grants.filter(g => g.usuario_id === user.id).map(g => g.estabelecimento_id)) +
+    token(req) + roleField(user.administrador ? 'dono' : user.gerente ? 'gerente' : 'normal') +
+    checkboxes(grants.filter(g => g.usuario_id === user.id).map(g => g.estabelecimento_id)) +
     '<label class="check"><input type="checkbox" name="ativo" value="1"' + (user.ativo ? ' checked' : '') + '>Acesso ativo</label>' +
     '<label>Nova senha (opcional)<input type="password" name="senha" minlength="12" maxlength="128" autocomplete="new-password"></label><button>Salvar acesso</button></form></details>').join('');
   page(res, req, 'Usuários', '<div class="screen-title"><h1>Usuários</h1><p>Gerencie as contas e o acesso de cada estabelecimento.</p></div>' +
@@ -211,12 +216,14 @@ app.get('/usuarios', async (req, res) => {
       '<p class="empty-state" data-no-results hidden>Nenhuma conta encontrada.</p>' : '<p class="empty-state">Nenhuma conta de loja cadastrada.</p>') + '</section>' +
     '<form method="post" action="/usuarios" class="panel account-create">' + token(req) + '<h2>Novo usuário</h2>' +
     field('E-mail', 'email', 'email', 'maxlength="254"') + field('Senha inicial', 'senha', 'password', 'minlength="12" maxlength="128" autocomplete="new-password"') +
-    checkboxes([]) + '<button>Criar usuário</button></form></div>');
+    roleField('normal') + checkboxes([]) + '<button>Criar usuário</button></form></div>');
 });
 
 async function saveUser(req, res) {
   const userId = req.params.id;
-  const { email, senha, ativo } = req.body;
+  const { email, senha, ativo, perfil } = req.body;
+  if (String(req.user.id) === userId) return res.sendStatus(403);
+  if (typeof perfil !== 'string' || !Object.hasOwn(roles, perfil)) return res.sendStatus(400);
   if (typeof senha !== 'string' || (!userId || senha) && (senha.length < 12 || senha.length > 128) ||
       !userId && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.length > 254)) {
     return page(res.status(400), req, 'Usuários', message('Confira o e-mail e informe uma senha de 12 a 128 caracteres.'));
@@ -227,16 +234,19 @@ async function saveUser(req, res) {
   const db = await pool.getConnection();
   try {
     await db.beginTransaction();
+    const [owners] = await db.execute('SELECT id FROM usuario_painel WHERE administrador=TRUE AND ativo=TRUE ORDER BY id FOR UPDATE');
+    if (!owners.some(owner => String(owner.id) === String(req.user.id))) return res.sendStatus(403);
+    const privileges = [perfil === 'dono', perfil === 'gerente'];
     let id = userId;
     if (id) {
-      const [[target]] = await db.execute('SELECT id FROM usuario_painel WHERE id=? AND administrador=FALSE FOR UPDATE', [id]);
+      const [[target]] = await db.execute('SELECT id FROM usuario_painel WHERE id=? FOR UPDATE', [id]);
       if (!target) return res.sendStatus(404);
-      await db.execute('UPDATE usuario_painel SET ativo=? WHERE id=?', [ativo === '1', id]);
+      await db.execute('UPDATE usuario_painel SET ativo=?, administrador=?, gerente=? WHERE id=?', [ativo === '1', ...privileges, id]);
       if (senha) await db.execute('UPDATE usuario_painel SET senha_hash=? WHERE id=?', [hash(senha), id]);
       await db.execute('DELETE FROM usuario_estabelecimento WHERE usuario_id=?', [id]);
     } else {
-      const [created] = await db.execute('INSERT INTO usuario_painel (email, senha_hash) VALUES (?, ?)',
-        [email.trim().toLowerCase(), hash(senha)]);
+      const [created] = await db.execute('INSERT INTO usuario_painel (email, senha_hash, administrador, gerente) VALUES (?, ?, ?, ?)',
+        [email.trim().toLowerCase(), hash(senha), ...privileges]);
       id = created.insertId;
     }
     for (const unitId of choices) {
